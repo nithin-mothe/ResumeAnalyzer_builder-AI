@@ -158,13 +158,56 @@ class AIEngine:
         return await self._complete_json(system_prompt, user_prompt, BuiltResume)
 
     async def _complete_json(self, system_prompt: str, user_prompt: str, schema: type[ModelT]) -> ModelT:
-        raw_output = await self._complete_text(
-            [
-                {"role": "system", "content": system_prompt},
-                {"role": "user", "content": user_prompt},
-            ],
-            temperature=0.2,
+        messages = [
+            {"role": "system", "content": system_prompt},
+            {"role": "user", "content": user_prompt},
+        ]
+        return await asyncio.to_thread(self._sync_complete_json, messages, schema)
+
+    def _sync_complete_json(self, messages: list[dict[str, str]], schema: type[ModelT]) -> ModelT:
+        """Ask each model in turn until one returns JSON that passes the schema.
+
+        A model that errors, returns nothing, returns malformed JSON, or returns
+        JSON that fails validation hands the same request to the next model.
+        """
+        models = self._model_chain()
+        failures: list[str] = []
+        last_output_error: AppError | None = None
+
+        for model in models:
+            try:
+                raw_output = self._call_model(model, messages, temperature=0.2)
+            except Exception as exc:  # pragma: no cover - depends on upstream provider state
+                failures.append(f"{model}: {exc}")
+                continue
+            if not raw_output:
+                failures.append(f"{model}: empty response")
+                continue
+
+            try:
+                result = self._parse_and_validate(raw_output, schema)
+            except AppError as exc:
+                last_output_error = exc
+                failures.append(f"{model}: {exc.code}")
+                logger.warning("AI model %s returned unusable JSON (%s); trying next model", model, exc.code)
+                continue
+
+            if model != self.settings.ai_model:
+                logger.warning("AI fallback model %s served the request", model)
+            return result
+
+        logger.error("No AI model returned valid JSON: %s", " | ".join(failures))
+        if last_output_error is not None:
+            last_output_error.details = {**last_output_error.details, "attempted_models": list(models)}
+            raise last_output_error
+        raise AppError(
+            502,
+            "AI providers are temporarily unavailable. Please try again in a moment.",
+            code="ai_request_failed",
+            details={"attempted_models": list(models)},
         )
+
+    def _parse_and_validate(self, raw_output: str, schema: type[ModelT]) -> ModelT:
         payload = extract_json_payload(raw_output)
         if schema is BuiltResume and isinstance(payload, dict):
             contact = payload.get("contact")
@@ -185,22 +228,29 @@ class AIEngine:
     async def _complete_text(self, messages: list[dict[str, str]], temperature: float = 0.3) -> str:
         return await asyncio.to_thread(self._sync_complete_text, messages, temperature)
 
+    def _model_chain(self) -> tuple[str, ...]:
+        return tuple(dict.fromkeys((self.settings.ai_model, *FALLBACK_MODELS)))
+
+    def _call_model(self, model: str, messages: list[dict[str, str]], temperature: float) -> str:
+        response = self.client.chat.completions.create(
+            model=model,
+            messages=messages,
+            temperature=temperature,
+        )
+        content = response.choices[0].message.content if response.choices else ""
+        return (content or "").strip()
+
     def _sync_complete_text(self, messages: list[dict[str, str]], temperature: float) -> str:
-        models = tuple(dict.fromkeys((self.settings.ai_model, *FALLBACK_MODELS)))
+        models = self._model_chain()
         failures: list[str] = []
 
         for model in models:
             try:
-                response = self.client.chat.completions.create(
-                    model=model,
-                    messages=messages,
-                    temperature=temperature,
-                )
-                content = response.choices[0].message.content if response.choices else ""
-                if content and content.strip():
+                content = self._call_model(model, messages, temperature)
+                if content:
                     if model != self.settings.ai_model:
                         logger.warning("AI fallback model %s served the request", model)
-                    return content.strip()
+                    return content
                 failures.append(f"{model}: empty response")
             except Exception as exc:  # pragma: no cover - depends on upstream provider state
                 failures.append(f"{model}: {exc}")
