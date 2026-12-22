@@ -53,6 +53,8 @@ class DatabaseClient:
             if exc.code in {"invalid_authorization", "missing_token", "invalid_token"}:
                 return None
             raise
+        except httpx.HTTPError:
+            return None
 
     async def save_resume(
         self,

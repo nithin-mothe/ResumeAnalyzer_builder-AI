@@ -90,13 +90,16 @@ async def analyze_resume(
     user_id = await database.resolve_user_id_if_possible(authorization)
 
     if user_id and payload.resume_id and database.enabled:
-        await database.save_analysis(
-            resume_id=payload.resume_id,
-            score=result.score,
-            suggestions=result.suggestions,
-            problems=result.problems,
-            strengths=result.strengths,
-        )
+        try:
+            await database.save_analysis(
+                resume_id=payload.resume_id,
+                score=result.score,
+                suggestions=result.suggestions,
+                problems=result.problems,
+                strengths=result.strengths,
+            )
+        except Exception:
+            logger.exception("Could not save analysis for resume %s", payload.resume_id)
 
     return result
 
@@ -116,12 +119,15 @@ async def build_ai_resume(
 
     saved_resume_id = None
     if user_id and database.enabled:
-        saved = await database.save_resume(
-            user_id=user_id,
-            title=payload.save_title,
-            content=built_resume.model_dump(),
-        )
-        saved_resume_id = saved["id"]
+        try:
+            saved = await database.save_resume(
+                user_id=user_id,
+                title=payload.save_title,
+                content=built_resume.model_dump(),
+            )
+            saved_resume_id = saved["id"]
+        except Exception:
+            logger.exception("Could not save built resume for user %s", user_id)
 
     return BuildResumeResponse(resume=built_resume, saved_resume_id=saved_resume_id)
 

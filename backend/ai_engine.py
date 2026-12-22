@@ -25,8 +25,12 @@ logger = logging.getLogger(__name__)
 # Free providers can be temporarily rate-limited. Keep independent providers
 # available so one provider outage does not take down resume analysis.
 FALLBACK_MODELS = (
-    "nex-agi/nex-n2.5-mini:free",
-    "liquid/lfm-2.5-2.6b:free",
+    "nvidia/nemotron-3.5-super-vl:free",
+    "google/gemma-4-31b-it:free",
+    "google/gemma-4-26b-a4b-it:free",
+    # OpenRouter picks any free model that is live, so a retired model ID
+    # can no longer take every AI feature down.
+    "openrouter/free",
 )
 
 

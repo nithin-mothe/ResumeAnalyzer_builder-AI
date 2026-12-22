@@ -71,30 +71,30 @@ alter table public.applications enable row level security;
 
 drop policy if exists "users_select_own" on public.users;
 create policy "users_select_own" on public.users
-for select using (auth.uid() = id);
+for select using ((select auth.uid()) = id);
 
 drop policy if exists "users_update_own" on public.users;
 create policy "users_update_own" on public.users
-for update using (auth.uid() = id);
+for update using ((select auth.uid()) = id);
 
 drop policy if exists "resumes_select_own" on public.resumes;
 create policy "resumes_select_own" on public.resumes
-for select using (auth.uid() = user_id);
+for select using ((select auth.uid()) = user_id);
 
 drop policy if exists "resumes_insert_own" on public.resumes;
 create policy "resumes_insert_own" on public.resumes
-for insert with check (auth.uid() = user_id);
+for insert with check ((select auth.uid()) = user_id);
 
 drop policy if exists "resumes_update_own" on public.resumes;
 create policy "resumes_update_own" on public.resumes
-for update using (auth.uid() = user_id);
+for update using ((select auth.uid()) = user_id);
 
 drop policy if exists "analysis_select_own" on public.analysis_results;
 create policy "analysis_select_own" on public.analysis_results
 for select using (
     exists (
         select 1 from public.resumes r
-        where r.id = analysis_results.resume_id and r.user_id = auth.uid()
+        where r.id = analysis_results.resume_id and r.user_id = (select auth.uid())
     )
 );
 
@@ -103,25 +103,25 @@ create policy "analysis_insert_own" on public.analysis_results
 for insert with check (
     exists (
         select 1 from public.resumes r
-        where r.id = analysis_results.resume_id and r.user_id = auth.uid()
+        where r.id = analysis_results.resume_id and r.user_id = (select auth.uid())
     )
 );
 
 drop policy if exists "applications_select_own" on public.applications;
 create policy "applications_select_own" on public.applications
-for select using (auth.uid() = user_id);
+for select using ((select auth.uid()) = user_id);
 
 drop policy if exists "applications_insert_own" on public.applications;
 create policy "applications_insert_own" on public.applications
-for insert with check (auth.uid() = user_id);
+for insert with check ((select auth.uid()) = user_id);
 
 drop policy if exists "applications_update_own" on public.applications;
 create policy "applications_update_own" on public.applications
-for update using (auth.uid() = user_id);
+for update using ((select auth.uid()) = user_id);
 
 drop policy if exists "applications_delete_own" on public.applications;
 create policy "applications_delete_own" on public.applications
-for delete using (auth.uid() = user_id);
+for delete using ((select auth.uid()) = user_id);
 
 insert into storage.buckets (id, name, public)
 values ('resume-files', 'resume-files', false)
@@ -131,12 +131,26 @@ drop policy if exists "storage_select_own_resume_files" on storage.objects;
 create policy "storage_select_own_resume_files" on storage.objects
 for select using (
     bucket_id = 'resume-files'
-    and auth.uid()::text = (storage.foldername(name))[1]
+    and (select auth.uid())::text = (storage.foldername(name))[1]
 );
 
 drop policy if exists "storage_insert_own_resume_files" on storage.objects;
 create policy "storage_insert_own_resume_files" on storage.objects
 for insert with check (
     bucket_id = 'resume-files'
-    and auth.uid()::text = (storage.foldername(name))[1]
+    and (select auth.uid())::text = (storage.foldername(name))[1]
 );
+
+-- Explicit access for signed-in users (row level security still applies) and the backend.
+grant select, update on public.users to authenticated;
+grant select, insert, update on public.resumes to authenticated;
+grant select, insert on public.analysis_results to authenticated;
+grant select, insert, update, delete on public.applications to authenticated;
+grant all on public.users, public.resumes, public.analysis_results, public.applications to service_role;
+
+revoke execute on function public.handle_new_user() from public, anon, authenticated;
+
+-- Accounts created before this script ran still need a profile row.
+insert into public.users (id, email)
+select id, email from auth.users where email is not null
+on conflict do nothing;

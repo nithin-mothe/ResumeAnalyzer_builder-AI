@@ -16,31 +16,37 @@ import PageHero from "../components/PageHero";
 const featureCards = [
   {
     title: "Resume Analyzer",
+    to: "/analyzer",
     Icon: FileSearch,
     description: "Score your resume, catch weak spots, and get clear improvements without guessing what to fix.",
   },
   {
     title: "ATS Match Engine",
+    to: "/ats-match",
     Icon: SearchCheck,
     description: "Paste a full job description or a short skill list and instantly see what you are matching or missing.",
   },
   {
     title: "Template Builder",
+    to: "/builder",
     Icon: FileText,
     description: "Generate a polished, ATS-ready resume and preview it in multiple recruiter-friendly templates.",
   },
   {
     title: "Company Redesign",
+    to: "/redesign",
     Icon: WandSparkles,
     description: "Tailor an existing resume to one company's expectations without starting from scratch.",
   },
   {
     title: "Resume Chat",
+    to: "/chat",
     Icon: MessageSquareText,
     description: "Work with the assistant like a conversation, refine drafts, and keep improving until the resume feels right.",
   },
   {
     title: "Job Tracker",
+    to: "/job-tracker",
     Icon: BriefcaseBusiness,
     description: "Track applications, follow-up dates, interview stages, and notes in one organized workflow.",
   },
@@ -127,9 +133,9 @@ function Home({ session }) {
               <p className="eyebrow">Feature</p>
               <h3>{card.title}</h3>
               <p>{card.description}</p>
-              <span className="feature-card__link">
+              <Link className="feature-card__link" to={card.to} aria-label={`Explore ${card.title}`}>
                 Explore <ArrowRight size={15} aria-hidden="true" />
-              </span>
+              </Link>
             </motion.article>
           );
         })}

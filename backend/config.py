@@ -11,7 +11,7 @@ DEFAULT_CORS_ORIGINS = [
 ]
 # Keep this aligned with a model currently available from OpenRouter. The
 # previous Gemini experimental endpoint was retired by the provider.
-DEFAULT_AI_MODEL = "nex-agi/nex-n2.5-mini:free"
+DEFAULT_AI_MODEL = "nvidia/nemotron-3.5-super-vl:free"
 DEFAULT_AI_BASE_URL = "https://openrouter.ai/api/v1"
 
 
